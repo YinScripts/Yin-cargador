@@ -1,0 +1,104 @@
+local E = {
+{'SPIA', [=========[
+				if h:IsA("BasePart") then extra = " tam " .. v3(h.Size) .. " pos " .. v3(h.Position)
+				elseif E.scripts and E.scripts.esScript(h) then]=========], [=========[
+				if h:IsA("BasePart") then extra = " tam " .. v3(h.Size) .. " pos " .. v3(h.Position)
+				elseif h:IsA("Model") then -- fase 37: el modelo con su lugar y tamano (antes no decia donde estaba)
+					local okP, cf = pcall(function() return h:GetPivot() end)
+					local okT, tam = pcall(function() return h:GetExtentsSize() end)
+					if okP and okT then extra = " tam " .. v3(tam) .. " pos " .. v3(cf.Position) end
+				elseif E.scripts and E.scripts.esScript(h) then]=========]},
+{'SPIA', [=========[
+				l[#l + 1] = ind .. h.Name .. " (" .. h.ClassName .. ")" .. extra
+				if prof < 6 then rama(h, ind .. "  ", prof + 1) end]=========], [=========[
+				-- fase 37: un modelo grande va en una sola linea (sus piezas se ven con "leer"), asi entra todo el proyecto en el resumen
+				local cuantas = h:IsA("Model") and #h:GetDescendants() or 0
+				if cuantas > 12 then extra = extra .. " (" .. cuantas .. " cosas adentro: usa leer para verlas)" end
+				l[#l + 1] = ind .. h.Name .. " (" .. h.ClassName .. ")" .. extra
+				if prof < 6 and cuantas <= 12 then rama(h, ind .. "  ", prof + 1) end]=========]},
+{'SPIA', [=========[
+	I.resumen, I.buscar, I.rutaDe, I.describir = resumen, buscar, rutaDe, describir]=========], [=========[
+	-- fase 37 (bug de Nick: "la IA no sabe cuando movemos, eliminamos o ponemos algo"): foto de donde esta cada cosa; antes de cada
+	-- pedido se compara con la foto anterior y la IA recibe la lista de lo que la persona cambio a mano.
+	local fotoIA = nil
+	local function fotoProyecto()
+		local f, n = {}, 0
+		local function r1(v) return math.floor(v * 10 + 0.5) / 10 end
+		local function rama(o, prof)
+			for _, h in ipairs(o:GetChildren()) do
+				n = n + 1
+				if n > 600 then return end
+				local pos, tam
+				if h:IsA("BasePart") then pos, tam = h.Position, h.Size
+				elseif h:IsA("Model") then
+					pcall(function() pos, tam = h:GetPivot().Position, h:GetExtentsSize() end)
+				end
+				local ruta = rutaDe(h)
+				f[ruta] = {c = h.ClassName, p = pos and string.format("%g,%g,%g", r1(pos.X), r1(pos.Y), r1(pos.Z)) or "",
+					t = tam and string.format("%g,%g,%g", r1(tam.X), r1(tam.Y), r1(tam.Z)) or ""}
+				if not h:IsA("Model") and prof < 4 then rama(h, prof + 1) end
+			end
+		end
+		rama(PROY, 1)
+		return f
+	end
+	local function cambiosDesdeFoto()
+		local ahora = fotoProyecto()
+		local antes = fotoIA
+		fotoIA = ahora
+		if not antes then return nil end
+		local l = {}
+		for ruta, x in pairs(ahora) do
+			local y = antes[ruta]
+			if not y then l[#l + 1] = "- AGREGADO: " .. ruta .. " (" .. x.c .. ")" .. (x.p ~= "" and (" pos " .. x.p .. " tam " .. x.t) or "")
+			elseif y.p ~= x.p or y.t ~= x.t then
+				l[#l + 1] = "- MOVIDO o CAMBIADO DE TAMANO: " .. ruta .. ": pos " .. y.p .. " -> " .. x.p .. ", tam " .. y.t .. " -> " .. x.t
+			end
+			if #l >= 40 then break end
+		end
+		for ruta, y in pairs(antes) do
+			if not ahora[ruta] then l[#l + 1] = "- BORRADO: " .. ruta .. " (" .. y.c .. ")" end
+			if #l >= 60 then break end
+		end
+		if #l == 0 then return nil end
+		return table.concat(l, "\n")
+	end
+	I.fotoIA = function() fotoIA = fotoProyecto() end
+	I.resumen, I.buscar, I.rutaDe, I.describir = resumen, buscar, rutaDe, describir]=========]},
+{'SPIA', [=========[
+		E.explorerSucio, E.propsSucio, E.sucio = true, true, true
+		return informe
+	end]=========], [=========[
+		E.explorerSucio, E.propsSucio, E.sucio = true, true, true
+		if I.fotoIA then I.fotoIA() end -- fase 37: lo que hizo la IA no cuenta como cambio de la persona
+		return informe
+	end]=========]},
+{'SPIA', [=========[
+				u.texto = "[RESUMEN DEL PROYECTO]\n" .. resumen() .. "\n[FIN DEL RESUMEN]\n\n" .. u.texto]=========], [=========[
+				local cambios = cambiosDesdeFoto() -- fase 37
+				u.texto = "[RESUMEN DEL PROYECTO]\n" .. resumen() .. "\n[FIN DEL RESUMEN]\n\n"
+					.. (cambios and ("[CAMBIOS QUE HIZO LA PERSONA A MANO DESDE TU ULTIMA RESPUESTA]\n" .. cambios .. "\n[FIN DE LOS CAMBIOS]\n\n") or "")
+					.. u.texto]=========]},
+{'SPIA', [=========[
+- Mira el RESUMEN DEL PROYECTO que viene con cada mensaje antes de actuar.]=========], [=========[
+- El RESUMEN DEL PROYECTO y la lista de CAMBIOS muestran como esta el proyecto AHORA. Entre mensaje y mensaje la persona puede mover, borrar o agregar cosas a mano: usa siempre las posiciones y tamanos del resumen, nunca los de tus respuestas anteriores. Si algo que creaste ya no esta, fue borrado: no lo des por hecho.
+- Mira el RESUMEN DEL PROYECTO que viene con cada mensaje antes de actuar.]=========]},
+}
+local raiz
+for _, x in ipairs(getnilinstances()) do if x.Name == "StudioPlusServicios" then raiz = x break end end
+if not raiz then return "no encontre StudioPlusServicios" end
+local function buscar(nombre)
+	for _, d in ipairs(raiz:GetDescendants()) do if d.Name == nombre and d:GetAttribute("SP_Codigo") ~= nil then return d end end
+end
+local plan = {}
+for i, e in ipairs(E) do
+	local sc = buscar(e[1])
+	if not sc then return "no encontre " .. e[1] end
+	local cod = plan[sc] or sc:GetAttribute("SP_Codigo")
+	local a, b = cod:find(e[2], 1, true)
+	if not a or cod:find(e[2], b + 1, true) then return "cambio " .. i .. " no coincide en " .. e[1] end
+	plan[sc] = cod:sub(1, a - 1) .. e[3] .. cod:sub(b + 1)
+end
+local res = {}
+for sc, cod in pairs(plan) do res[#res + 1] = sc.Name .. " " .. #sc:GetAttribute("SP_Codigo") .. "->" .. #cod sc:SetAttribute("SP_Codigo", cod) end
+return table.concat(res, " | ")
