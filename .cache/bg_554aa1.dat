@@ -1,0 +1,129 @@
+local E = {
+{'ServidorIAMapa551', [=========[
+RNSEG.MAPAS_SERVIDOR = RNSEG.MAPAS_SERVIDOR or {[1] = "RunNextGothServidor", [3] = "RunNextFrostCircuit", [10] = "RunNextPrismArena"} -- v553: GOTH]=========], [=========[
+RNSEG.MAPAS_SERVIDOR = RNSEG.MAPAS_SERVIDOR or {[1] = "RunNextGothServidor", [2] = "RunNextCanyonServidor", [3] = "RunNextFrostCircuit", [10] = "RunNextPrismArena"} -- v553: GOTH; v554: CANYON RUN]=========]},
+{'RunNextMenu', [=========[
+    local gothServidor = false -- v553: true si GOTH lo armo el servidor
+]=========], [=========[
+    local gothServidor = false -- v553: true si GOTH lo armo el servidor
+    local canyonServidor = false -- v554: true si CANYON RUN lo armo el servidor
+]=========]},
+{'RunNextMenu', [=========[
+    else
+        -- v265 (pedido de Nick: liberar lugar en RunNextMenu, tope de 200000 caracteres de Studio Lite): CANYON RUN vive en el modulo MapaCanyon]=========], [=========[
+    elseif index == 2 and workspace:WaitForChild("RunNextCanyonServidor", 30) then
+        -- v554 (fase 3 de la IA de bots en el servidor): CANYON RUN lo arma el servidor (RunNextCanyonModelo): aca no se arma nada, ni las rampas
+        canyonServidor = true
+    else
+        -- v265 (pedido de Nick: liberar lugar en RunNextMenu, tope de 200000 caracteres de Studio Lite): CANYON RUN vive en el modulo MapaCanyon]=========]},
+{'RunNextMenu', [=========[
+    if (index == 1 and not gothServidor) or index == 2 then -- v553: si GOTH lo armo el servidor, las rampas ya estan ahi]=========], [=========[
+    if (index == 1 and not gothServidor) or (index == 2 and not canyonServidor) then -- v553/v554: si el servidor armo el mapa, las rampas ya estan ahi]=========]},
+}
+local NUEVA = [=========[
+	function RNSEG.armarMapaServidor(mapa)
+		-- v553: GOTH (1); v554: + CANYON RUN (2). Cada uno con su modulo constructor en ReplicatedStorage.
+		local CONSTRUCTORES = {[1] = {"RunNextGothServidor", "RunNextGothModelo"}, [2] = {"RunNextCanyonServidor", "RunNextCanyonModelo"}}
+		mapa = tonumber(mapa)
+		for i, x in pairs(CONSTRUCTORES) do
+			local f = workspace:FindFirstChild(x[1])
+			if i ~= mapa and f then f:Destroy() end
+		end
+		local x = CONSTRUCTORES[mapa]
+		if x and not workspace:FindFirstChild(x[1]) then
+			local ok, err = pcall(function()
+				local modulo = game:GetService("ReplicatedStorage"):WaitForChild(x[2], 10)
+				if not modulo then error("falta el modulo " .. x[2]) end
+				require(modulo)()
+			end)
+			if not ok then warn("[" .. x[1] .. " v554] No se pudo construir en el servidor: " .. tostring(err) .. " (cada jugador lo arma en su pantalla, como antes)") end
+		end
+	end
+]=========]
+local MODULO = [=========[
+-- RunNextCanyonModelo (ModuleScript en ReplicatedStorage) - v554, fase 3 de la IA de bots en el servidor (pedido de Nick: "la IA de los bots
+-- en el servidor como Evade"). El SERVIDOR arma CANYON RUN (indice 2) en workspace.RunNextCanyonServidor, como GOTH y PRISM ARENA: mismas
+-- piezas para todos y para los bots. Las piezas salen del MISMO modulo MapaCanyon del cliente (que a su vez pide CanyonMina, CanyonTuneles y
+-- CanyonParkour de la misma carpeta Modulos de RunNextMenu), y las 4 rampas RunNextRampa421 son el MISMO codigo que estaba en rnBuildMap.
+-- Las farolas y los limites invisibles los sigue poniendo cada cliente (el servidor ya tiene sus propios limites).
+return function()
+	local previo = workspace:FindFirstChild("RunNextCanyonServidor")
+	if previo then return previo end
+	local carpeta = Instance.new("Folder")
+	carpeta.Name = "RunNextCanyonServidor"
+	local function rnTextura(part, id, studs)
+		for _, cara in ipairs({Enum.NormalId.Top, Enum.NormalId.Bottom, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right}) do
+			local t = Instance.new("Texture")
+			t.Texture = "rbxassetid://" .. tostring(id)
+			t.Face = cara
+			t.StudsPerTileU = studs
+			t.StudsPerTileV = studs
+			t.Parent = part
+		end
+		return part
+	end
+	local function rnPart(parent, name, size, cf, color, material, transparency)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = cf
+		p.Anchored = true
+		p.CanCollide = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Material = material or Enum.Material.Concrete
+		p.Color = color or Color3.fromRGB(55, 59, 70)
+		p.Transparency = transparency or 0
+		p.Parent = parent
+		return p
+	end
+	local menu = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"):WaitForChild("RunNextMenu", 10)
+	local modulos = menu and menu:WaitForChild("Modulos", 10)
+	local mapaCanyon = modulos and modulos:WaitForChild("MapaCanyon", 10)
+	if not mapaCanyon then error("falta StarterPlayerScripts.RunNextMenu.Modulos.MapaCanyon") end
+	require(mapaCanyon)({map = carpeta, rnPart = rnPart, rnTextura = rnTextura, RN = {}, Lighting = game:GetService("Lighting"), script = menu})
+	for _, z in ipairs({{-170, -190}, {170, -190}, {-170, 155}, {170, 155}}) do
+		local w = Instance.new("WedgePart")
+		w.Name = "RunNextRampa421"; w.Size = Vector3.new(22, 20, 22)
+		w.CFrame = CFrame.new(z[1], 10, z[2]); w.Anchored = true; w.CanCollide = true
+		w.Material = Enum.Material.Concrete
+		w.Color = Color3.fromRGB(160, 112, 76)
+		w.Parent = carpeta
+	end
+	carpeta.Parent = workspace
+	return carpeta
+end
+]=========]
+
+local raiz
+for _, x in ipairs(getnilinstances()) do if x.Name == "StudioPlusServicios" then raiz = x break end end
+if not raiz then return "no encontre StudioPlusServicios" end
+local function buscar(nombre)
+	for _, d in ipairs(raiz:GetDescendants()) do if d.Name == nombre and d:GetAttribute("SP_Codigo") ~= nil then return d end end
+end
+local plan = {}
+for i, e in ipairs(E) do
+	local sc = buscar(e[1])
+	if not sc then return "no encontre " .. e[1] end
+	local cod = plan[sc] or sc:GetAttribute("SP_Codigo")
+	local a, b = cod:find(e[2], 1, true)
+	if not a or cod:find(e[2], b + 1, true) then return "cambio " .. i .. " no coincide en " .. e[1] end
+	plan[sc] = cod:sub(1, a - 1) .. e[3] .. cod:sub(b + 1)
+end
+-- la funcion armarMapaServidor entera (entre su comienzo y el arranque del mapa inicial)
+local ia = buscar("ServidorIAMapa551")
+local cod = plan[ia] or ia:GetAttribute("SP_Codigo")
+local a = cod:find("\tfunction RNSEG.armarMapaServidor(mapa)\n", 1, true)
+local b = cod:find("\t-- v553: el mapa del arranque", 1, true)
+if not a or not b or b < a then return "no encontre armarMapaServidor" end
+plan[ia] = cod:sub(1, a - 1) .. NUEVA .. cod:sub(b)
+local rsP = raiz:FindFirstChild("ReplicatedStorage")
+if rsP:FindFirstChild("RunNextCanyonModelo") then return "ya existe RunNextCanyonModelo" end
+local res = {}
+for sc, c in pairs(plan) do res[#res + 1] = sc.Name .. " " .. #sc:GetAttribute("SP_Codigo") .. "->" .. #c sc:SetAttribute("SP_Codigo", c) end
+local m = Instance.new("ModuleScript")
+m.Name = "RunNextCanyonModelo"
+m:SetAttribute("SP_Codigo", MODULO)
+m.Parent = rsP
+res[#res + 1] = "RunNextCanyonModelo creado " .. #MODULO
+return table.concat(res, " | ")
