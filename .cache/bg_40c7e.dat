@@ -1,0 +1,599 @@
+local E = {
+{'StudioPlusEditor', [=========[
+	function P.empezar(modo)
+		if P.modo then return end
+]=========], [=========[
+	function P.empezar(modo)
+		if P.modo then return end
+		-- fase 40 (Nick: "Play compartido real"): en una sala, Jugar lo arma el servidor de la sala para todos (Simular sigue siendo solo tuyo)
+		if modo ~= "simular" and E.salas and E.salas.enSala and E.salas.playCompartido then E.salas.playCompartido(modo) return end
+]=========]},
+{'StudioPlusEditor', [=========[
+	function P.parar()
+		if not P.modo then return end
+]=========], [=========[
+	function P.parar()
+		if not P.modo then return end
+		-- fase 40: el Play de la sala se detiene para todos (lo termina el servidor y avisa a cada pantalla)
+		if P.compartido then
+			if E.salas and E.salas.pararCompartido then E.salas.pararCompartido() else P.pararCompartido() end
+			return
+		end
+]=========]},
+{'StudioPlusEditor', [=========[
+	botonJ(1, "Detener", nil, C.rojo, P.parar)
+]=========], [=========[
+	-- ===== fase 40: Play compartido de la sala (el mundo lo armo el servidor; aca no hay copia del proyecto) =====
+	local function spawnDelMundo()
+		for _, h in ipairs(workspace:GetChildren()) do
+			if not game:GetService("Players"):GetPlayerFromCharacter(h) and not h:IsA("Camera") then
+				if h:IsA("SpawnLocation") then return h.CFrame * CFrame.new(0, h.Size.Y / 2 + 3, 0) end
+				for _, d in ipairs(h:GetDescendants()) do
+					if d:IsA("SpawnLocation") then return d.CFrame * CFrame.new(0, d.Size.Y / 2 + 3, 0) end
+				end
+			end
+		end
+		return CFrame.new(0, 5, 0)
+	end
+	function P.empezarCompartido(carpeta, modo)
+		if P.modo then return end
+		if E.arr then terminarArrastre() end
+		cerrarVentana()
+		P.selAntes = E.sel
+		seleccionar({})
+		PROY.Parent = nil
+		GZ.Parent = nil
+		P.copia, P.modo, P.compartido = nil, "jugar", true
+		P.aparicion = spawnDelMundo()
+		P.camModo = LP.CameraMode
+		E.jugando = true
+		UI.gui.Enabled = false
+		etiqueta.Text = "JUGANDO EN LA SALA"
+		local tg = PG:FindFirstChild("TouchGui")
+		local tf = tg and tg:FindFirstChild("TouchControlFrame")
+		if tf then tf.Visible = true end
+		if LP.Character then P.alAparecer(LP.Character) end
+		P.bReaparecer.Visible = true
+		P.bCamara.Visible = true
+		gj.Enabled = true
+		if E.scripts and E.scripts.alEmpezarCompartido then
+			local okS, errS = pcall(E.scripts.alEmpezarCompartido, carpeta)
+			if not okS then aviso("Scripts: " .. tostring(errS), C.rojo) end
+		end
+	end
+	function P.pararCompartido()
+		if not P.compartido then return end
+		P.compartido = false
+		P.parar()
+	end
+	botonJ(1, "Detener", nil, C.rojo, P.parar)
+]=========]},
+{'SPScripts', [=========[
+	local function servicioFalso(nombre)
+		for _, sv in ipairs(E.servicios) do
+]=========], [=========[
+	local function servicioFalso(nombre)
+		if sesion and sesion.servs then return sesion.servs[nombre] end -- fase 40: en el Play de la sala, las carpetas que armo el servidor
+		for _, sv in ipairs(E.servicios) do
+]=========]},
+{'SPScripts', [=========[
+	VM.gancho = function(o, k, ctx)
+		if not sesion or not sesion.remotos then return false end
+]=========], [=========[
+	VM.gancho = function(o, k, ctx)
+		if not sesion or not sesion.remotos then return false end
+		if sesion.compartido then return false end -- fase 40: en el Play de la sala hay servidor de verdad: nada se simula
+]=========]},
+{'SPScripts', [=========[
+	VM.ganchoSet = function(o, k, v, ctx)
+		if not sesion or not sesion.remotos then return false end
+]=========], [=========[
+	VM.ganchoSet = function(o, k, v, ctx)
+		if not sesion or not sesion.remotos then return false end
+		if sesion.compartido then return false end -- fase 40
+]=========]},
+{'SPScripts', [=========[
+	-- lo llama el modo Play al detener (antes de borrar la copia)
+	function S.alParar()
+]=========], [=========[
+	-- fase 40: Play compartido de la sala. Los Script corren en el servidor de la sala; aca solo los LocalScript, con los servicios
+	-- que armo el servidor (carpeta ReplicatedStorage.StudioPlusPlay) y el mundo que ya esta en Workspace.
+	function S.alEmpezarCompartido(carpeta)
+		S.alParar()
+		S.cerrar()
+		local servs = {}
+		if carpeta then for _, h in ipairs(carpeta:GetChildren()) do servs[h.Name] = h end end
+		sesion = {ctxs = {}, nombres = {}, modulos = {}, lanzados = {}, G = {}, clones = {}, antes = {}, luz = {}, gravedad = workspace.Gravity, cons = {},
+			remotos = {}, alEntrar = nuevaSenal(false), alPersonaje = nuevaSenal(false), entro = true, personajeListo = true, compartido = true, servs = servs}
+		for _, h in ipairs(workspace:GetChildren()) do sesion.antes[h] = true end
+		sesion.luzAntes = {}
+		for _, h in ipairs(Lighting:GetChildren()) do sesion.luzAntes[h] = true end
+		sesion.guiAntes = {}
+		for _, h in ipairs(PG:GetChildren()) do sesion.guiAntes[h] = true end
+		for _, k in ipairs(LUZ) do -- la iluminacion la cambia el servidor; al Detener vuelve la de tu proyecto
+			local ok, v = pcall(function() return Lighting[k] end)
+			if ok then sesion.luz[k] = v end
+		end
+		S.log("Play de la sala: los Script corren en el servidor (su salida dice [servidor]); aca corren los LocalScript", "sistema")
+		local sp = servicioFalso("StarterPlayer")
+		local sps = sp and sp:FindFirstChild("StarterPlayerScripts")
+		if sps then lanzarEn(sps, "LocalScript") end
+		local sg = servicioFalso("StarterGui")
+		if sg then
+			for _, h in ipairs(sg:GetChildren()) do
+				local c = h:Clone()
+				sesion.clones[#sesion.clones + 1] = c
+				c.Parent = PG
+				lanzarEn(c, "LocalScript")
+			end
+		end
+		local pack = servicioFalso("StarterPack")
+		local mochila = LP:FindFirstChildOfClass("Backpack")
+		if pack and mochila then
+			for _, h in ipairs(pack:GetChildren()) do
+				local c = h:Clone()
+				sesion.clones[#sesion.clones + 1] = c
+				c.Parent = mochila
+				lanzarEn(c, "LocalScript")
+			end
+		end
+		local scs = sp and sp:FindFirstChild("StarterCharacterScripts")
+		local function enPersonaje(char)
+			if not (scs and char and sesion) then return end
+			for _, h in ipairs(scs:GetChildren()) do
+				local c = h:Clone()
+				sesion.clones[#sesion.clones + 1] = c
+				c.Parent = char
+				if c.ClassName == "LocalScript" then lanzar(c) end
+				lanzarEn(c, "LocalScript")
+			end
+		end
+		if scs and #scs:GetChildren() > 0 then
+			enPersonaje(LP.Character)
+			sesion.cons[#sesion.cons + 1] = LP.CharacterAdded:Connect(enPersonaje)
+		end
+	end
+	-- lo llama el modo Play al detener (antes de borrar la copia)
+	function S.alParar()
+]=========]},
+{'SPSalas', [=========[
+	local CLASES, DE_LIGHTING = F.CLASES, F.DE_LIGHTING
+]=========], [=========[
+	local CLASES, DE_LIGHTING = F.CLASES, F.DE_LIGHTING
+	-- FASE 40 (Nick: "Play compartido real"): Jugar en la sala manda el proyecto al servidor de la sala, que arma el mundo y corre los
+	-- Script una sola vez; despues todos entran al Play. Detener (cualquiera) lo termina para todos. Lo arma StudioPlusSalasPlay.
+	local rp = EN_SALA and RS:WaitForChild("StudioPlusSalasPlay", 15) or nil
+	if rp then
+		local subiendo = false
+		S.playCompartido = function(modo)
+			if subiendo then return end
+			subiendo = true
+			aviso("Preparando el Play para toda la sala...", C.acento)
+			local ok, texto = pcall(function() return (F.aTexto()) end)
+			if ok and type(texto) == "string" then
+				rp:FireServer("subir", "")
+				for i = 1, #texto, 50000 do rp:FireServer("subir", texto:sub(i, i + 49999)) end
+				rp:FireServer("empezar", modo)
+			else
+				aviso("No se pudo preparar el proyecto: " .. tostring(texto), C.rojo)
+			end
+			task.delay(3, function() subiendo = false end)
+		end
+		S.pararCompartido = function() rp:FireServer("parar") end
+		rp.OnClientEvent:Connect(function(tipo, a, b, c)
+			if tipo == "empezar" then
+				if E.play and E.play.empezarCompartido then
+					if c and c ~= LP.DisplayName then aviso(tostring(c) .. " empezo el Play de la sala", C.acento) end
+					E.play.empezarCompartido(a, b)
+				end
+			elseif tipo == "parar" then
+				if E.play and E.play.pararCompartido then E.play.pararCompartido() end
+				if a and a ~= LP.DisplayName then aviso(tostring(a) .. " detuvo el Play de la sala", C.acento) end
+			elseif tipo == "salida" then
+				if E.scripts and E.scripts.log then E.scripts.log("[servidor] " .. tostring(a), b) end
+			elseif tipo == "aviso" then
+				aviso(tostring(a), b == true and C.verde or C.rojo)
+			end
+		end)
+	end
+]=========]},
+}
+local SERVIDOR = [=========[
+-- StudioPlusSalasPlay (Script en ServerScriptService) - Studio+ FASE 40 (pedido de Nick: "Play compartido real").
+-- Solo en el lugar de salas. Cuando alguien de la sala da Play:
+--   * su pantalla manda el proyecto entero (mismo formato que el guardado) y ESTE servidor arma el mundo en Workspace, pone la
+--     iluminacion y deja los servicios del proyecto en ReplicatedStorage.StudioPlusPlay (los de ServerScriptService y ServerStorage
+--     quedan en ServerStorage.StudioPlusPlayServidor, que los jugadores no ven).
+--   * los Script del proyecto corren UNA vez aca, en el servidor de verdad, con el mismo interprete de Studio+ (SPLuaParser + SPLuaVM):
+--     todos ven lo mismo (lo que se mueve, lo que se crea, los RemoteEvent son de verdad).
+--   * despues avisa a todos y cada pantalla entra al Play y corre sus LocalScript.
+--   * Detener (cualquiera) lo termina para todos: se frenan los Script y se borra lo que se armo.
+--   * DataStoreService en el Play compartido es de mentira (en memoria): asi no se escribe en los datos de Studio 2.0.
+-- Medidas mias. NO probado en Roblox con varios jugadores.
+local LUGAR_SALAS = 107008037358043
+if game.PlaceId ~= LUGAR_SALAS then return end
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local SS = game:GetService("ServerStorage")
+local Lighting = game:GetService("Lighting")
+local HttpService = game:GetService("HttpService")
+local InsertService = game:GetService("InsertService")
+
+local re = RS:FindFirstChild("StudioPlusSalasPlay")
+if not re then
+	re = Instance.new("RemoteEvent")
+	re.Name = "StudioPlusSalasPlay"
+	re.Parent = RS
+end
+
+local modulos = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts"):WaitForChild("StudioPlusEditor"):WaitForChild("Modulos")
+local Parser = require(modulos:WaitForChild("SPLuaParser"))
+local VM = require(modulos:WaitForChild("SPLuaVM"))
+
+local MAX_TEXTO = 4000000
+local subidas = {}   -- [jugador] = {partes, total}
+local partida = nil  -- lo de la partida en curso
+
+-- ===== salida: lo que imprimen los Script llega a la Salida de todos (con tope por segundo) =====
+local enviadas, segundo = 0, 0
+local function salida(texto, tipo)
+	local t = os.clock()
+	if t - segundo >= 1 then segundo, enviadas = t, 0 end
+	enviadas = enviadas + 1
+	if enviadas > 25 then return end
+	re:FireAllClients("salida", tostring(texto), tipo or "info")
+end
+local function juntar(...)
+	local t = {}
+	for i = 1, select("#", ...) do t[i] = tostring((select(i, ...))) end
+	return table.concat(t, " ")
+end
+
+-- ===== proyecto (tabla) -> objetos. Mismo formato que SPDatos (aNodo/deNodo del editor) =====
+local function deV3(t) return Vector3.new(tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0) end
+local function deCol(t) return Color3.fromRGB(tonumber(t[1]) or 0, tonumber(t[2]) or 0, tonumber(t[3]) or 0) end
+local function deCF(t)
+	local n = {}
+	for i = 1, 12 do n[i] = tonumber(t[i]) or 0 end
+	return CFrame.new(n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], n[11], n[12])
+end
+local function decodificar(x)
+	if type(x) ~= "table" then return x end
+	if x[1] == "c" then return Color3.fromRGB(tonumber(x[2]) or 0, tonumber(x[3]) or 0, tonumber(x[4]) or 0) end
+	if x[1] == "v" then return Vector3.new(tonumber(x[2]) or 0, tonumber(x[3]) or 0, tonumber(x[4]) or 0) end
+	if x[1] == "e" then return Enum[x[2]][x[3]] end
+	if x[1] == "u" then return UDim2.new(tonumber(x[2]) or 0, tonumber(x[3]) or 0, tonumber(x[4]) or 0, tonumber(x[5]) or 0) end
+	if x[1] == "d" then return UDim.new(tonumber(x[2]) or 0, tonumber(x[3]) or 0) end
+	if x[1] == "w" then return Vector2.new(tonumber(x[2]) or 0, tonumber(x[3]) or 0) end
+	return nil
+end
+-- modelo traido por ID: el servidor lo trae directo (como hace el editor al abrir)
+local function rellenar(m, id, cf, esc)
+	local ok, cont = pcall(function() return InsertService:LoadAsset(tonumber(id)) end)
+	if not ok or not cont then salida("No se pudo traer el modelo " .. tostring(id), "aviso") return end
+	for _, h in ipairs(cont:GetChildren()) do h.Parent = m end
+	cont:Destroy()
+	pcall(function() if esc then m:ScaleTo(esc) end end)
+	pcall(function() if cf then m:PivotTo(cf) end end)
+end
+local function deNodo(d, padre)
+	if type(d) ~= "table" or type(d.c) ~= "string" then return end
+	local ok, o = pcall(Instance.new, d.c)
+	if not ok or not o then return end
+	o.Name = tostring(d.n or d.c)
+	if type(d.cod) == "string" then o:SetAttribute("SP_Codigo", d.cod) end
+	if type(d.asset) == "string" then o:SetAttribute("SP_Asset", d.asset) end
+	pcall(function()
+		if o:IsA("BasePart") then
+			o.Anchored = d.a == true -- en el Play cada pieza usa el Anclado que eligio la persona
+			o.TopSurface, o.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+			if d.f and o:IsA("Part") then o.Shape = Enum.PartType[d.f] end
+			if d.s then o.Size = deV3(d.s) end
+			if d.cf then o.CFrame = deCF(d.cf) end
+			if d.col then o.Color = deCol(d.col) end
+			if d.m then o.Material = Enum.Material[d.m] end
+			o.Transparency, o.Reflectance = tonumber(d.t) or 0, tonumber(d.r) or 0
+			o.CastShadow, o.CanCollide, o.CanTouch = d.sh ~= false, d.cc ~= false, d.ct ~= false
+			o:SetAttribute("SP_Anchored", d.a == true)
+			if o:IsA("SpawnLocation") then
+				o.Neutral = d.neu ~= false
+				o.Duration = tonumber(d.dur) or 10
+			end
+		elseif o:IsA("Light") then
+			o.Enabled, o.Shadows = d.en ~= false, d.sd == true
+			o.Brightness = tonumber(d.br) or 1
+			if d.col then o.Color = deCol(d.col) end
+			if d.rg then o.Range = tonumber(d.rg) end
+			if d.an then o.Angle = tonumber(d.an) end
+			if d.fc then o.Face = Enum.NormalId[d.fc] end
+		end
+	end)
+	if type(d.p) == "table" then
+		for k, v in pairs(d.p) do
+			pcall(function()
+				local x = decodificar(v)
+				if x ~= nil then o[k] = x end
+			end)
+		end
+	end
+	if type(d.h) == "table" then
+		for _, h in ipairs(d.h) do deNodo(h, o) end
+	end
+	if d.wp and o:IsA("Model") then pcall(function() o.WorldPivot = deCF(d.wp) end) end
+	if d.rig == "R6" or d.rig == "R15" then o:SetAttribute("SP_Rig", d.rig) end
+	o.Parent = padre
+	if type(d.asset) == "string" and o:IsA("Model") then
+		local cf, esc = d.wp and deCF(d.wp), tonumber(d.esc)
+		task.spawn(rellenar, o, d.asset, cf, esc)
+	end
+	return o
+end
+
+-- ===== DataStore de mentira (en memoria, se borra al Detener) =====
+local function almacenFalso(datos)
+	local a = {}
+	function a.GetAsync(_, k) return datos[tostring(k)] end
+	function a.SetAsync(_, k, v) datos[tostring(k)] = v end
+	function a.UpdateAsync(_, k, fn)
+		local nuevo = fn(datos[tostring(k)])
+		if nuevo ~= nil then datos[tostring(k)] = nuevo end
+		return nuevo
+	end
+	function a.IncrementAsync(_, k, n)
+		local v = (tonumber(datos[tostring(k)]) or 0) + (tonumber(n) or 1)
+		datos[tostring(k)] = v
+		return v
+	end
+	function a.RemoveAsync(_, k)
+		local v = datos[tostring(k)]
+		datos[tostring(k)] = nil
+		return v
+	end
+	return a
+end
+local function DataStoreFalso()
+	local tiendas = {}
+	local function tienda(nombre, scope)
+		local k = tostring(nombre) .. "/" .. tostring(scope or "global")
+		tiendas[k] = tiendas[k] or {}
+		return almacenFalso(tiendas[k])
+	end
+	return {
+		GetDataStore = function(_, n, s) return tienda(n, s) end,
+		GetGlobalDataStore = function() return tienda("__global") end,
+		GetOrderedDataStore = function(_, n, s) return tienda("__ordenado_" .. tostring(n), s) end,
+		GetRequestBudgetForRequestType = function() return 100 end,
+	}
+end
+
+-- ===== correr los Script =====
+local REAL = {
+	assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs, pcall = pcall, rawequal = rawequal, rawget = rawget,
+	rawlen = rawlen, rawset = rawset, select = select, setmetatable = setmetatable, tonumber = tonumber, tostring = tostring, type = type, typeof = typeof,
+	unpack = unpack, xpcall = xpcall, newproxy = newproxy, gcinfo = gcinfo, coroutine = coroutine, math = math, string = string, table = table, os = os,
+	utf8 = utf8, bit32 = bit32, buffer = buffer, debug = debug, task = task, wait = wait, delay = delay, spawn = spawn, tick = tick, time = time,
+	elapsedTime = elapsedTime, Enum = Enum, Instance = Instance, Vector3 = Vector3, Vector2 = Vector2, Vector3int16 = Vector3int16, Vector2int16 = Vector2int16,
+	CFrame = CFrame, Color3 = Color3, BrickColor = BrickColor, UDim = UDim, UDim2 = UDim2, Rect = Rect, Ray = Ray, Region3 = Region3, Region3int16 = Region3int16,
+	TweenInfo = TweenInfo, NumberRange = NumberRange, NumberSequence = NumberSequence, NumberSequenceKeypoint = NumberSequenceKeypoint,
+	ColorSequence = ColorSequence, ColorSequenceKeypoint = ColorSequenceKeypoint, PhysicalProperties = PhysicalProperties, RaycastParams = RaycastParams,
+	OverlapParams = OverlapParams, Random = Random, DateTime = DateTime, Faces = Faces, Axes = Axes, PathWaypoint = PathWaypoint, Font = Font,
+	SharedTable = SharedTable, workspace = workspace, Workspace = workspace,
+}
+local function nuevoGame(s)
+	local function servicio(nombre)
+		if nombre == "DataStoreService" then return s.datastore end
+		return s.servs[nombre]
+	end
+	return setmetatable({}, {
+		__index = function(_, k)
+			if k == "GetService" or k == "FindService" or k == "service" then
+				return function(_, nombre) return servicio(nombre) or game:GetService(nombre) end
+			end
+			if k == "BindToClose" then return function() end end
+			local f = servicio(k)
+			if f then return f end
+			local v = game[k]
+			if type(v) == "function" then return function(_, ...) return v(game, ...) end end
+			return v
+		end,
+		__newindex = function(_, k, v) game[k] = v end,
+		__tostring = function() return tostring(game) end,
+	})
+end
+local correr
+local function requerir(s, x)
+	if typeof(x) == "Instance" and x:IsA("ModuleScript") and x:GetAttribute("SP_Codigo") ~= nil then
+		local c = s.modulos[x]
+		if c then
+			if c.cargando then error("require: '" .. x.Name .. "' se esta cargando a si mismo (ciclo)", 0) end
+			return c.valor
+		end
+		c = {cargando = true}
+		s.modulos[x] = c
+		local ok, v = pcall(correr, s, x)
+		c.cargando = false
+		if not ok then
+			s.modulos[x] = nil
+			error(tostring(v), 0)
+		end
+		c.valor = v
+		return v
+	end
+	return require(x)
+end
+correr = function(s, sc)
+	local ast, err = Parser.parse(sc:GetAttribute("SP_Codigo") or "", sc.Name)
+	if not ast then error(err, 0) end
+	local f = VM.compilar(ast, sc.Name)
+	local env = setmetatable({
+		script = sc, game = s.game, Game = s.game, _G = s.G, shared = s.G,
+		print = function(...) salida(juntar(...), "info") end,
+		warn = function(...) salida(juntar(...), "aviso") end,
+		require = function(x) return requerir(s, x) end,
+	}, {__index = REAL})
+	local ctx = {vivo = true, env = env, lado = "servidor"}
+	s.ctxs[#s.ctxs + 1] = ctx
+	s.nombres[sc.Name] = true
+	return f(ctx)
+end
+local function lanzar(s, sc)
+	if s.lanzados[sc] or sc:GetAttribute("SP_Codigo") == nil then return end
+	s.lanzados[sc] = true
+	task.spawn(function()
+		local ok, e = pcall(correr, s, sc)
+		if not ok and e ~= VM.DETENIDO and partida == s then salida(tostring(e), "error") end
+	end)
+end
+local function lanzarEn(s, raiz)
+	if raiz.ClassName == "Script" then lanzar(s, raiz) end
+	for _, d in ipairs(raiz:GetDescendants()) do
+		if d.ClassName == "Script" then lanzar(s, d) end
+	end
+end
+-- errores de funciones de los Script conectadas a eventos (Touched, Heartbeat...)
+pcall(function()
+	game:GetService("ScriptContext").Error:Connect(function(msg)
+		if not partida or type(msg) ~= "string" or msg == VM.DETENIDO then return end
+		local nombre = msg:match("^(.-):%d+: ")
+		if nombre and partida.nombres[nombre] then salida(msg, "error") end
+	end)
+end)
+
+-- ===== empezar y parar =====
+local LUZ_PROPS = {"ClockTime", "Brightness", "ExposureCompensation", "Ambient", "OutdoorAmbient", "GlobalShadows", "FogStart", "FogEnd", "FogColor"}
+local DE_SALAS = {StudioPlusSalas = true, StudioPlusSalasVivo = true, StudioPlusSalasSync = true, StudioPlusSalasPlay = true}
+local function parar(quien)
+	local s = partida
+	if not s then return end
+	partida = nil
+	for _, ctx in ipairs(s.ctxs) do ctx.vivo = false end
+	re:FireAllClients("parar", quien and quien.DisplayName or nil)
+	task.wait(0.2)
+	for _, h in ipairs(workspace:GetChildren()) do
+		if not s.antes[h] and not h:IsA("Camera") and not h:IsA("Terrain") and not Players:GetPlayerFromCharacter(h) then
+			pcall(function() h:Destroy() end)
+		end
+	end
+	for _, h in ipairs(Lighting:GetChildren()) do
+		if not s.luzAntes[h] then pcall(function() h:Destroy() end) end
+	end
+	for _, h in ipairs(RS:GetChildren()) do
+		if not s.rsAntes[h] and not DE_SALAS[h.Name] then pcall(function() h:Destroy() end) end
+	end
+	if s.carpetaCli then pcall(function() s.carpetaCli:Destroy() end) end
+	if s.carpetaSrv then pcall(function() s.carpetaSrv:Destroy() end) end
+	pcall(function() workspace.Gravity = s.gravedad end)
+end
+local function empezar(p, modo)
+	if partida then re:FireClient(p, "aviso", "Ya hay un Play en la sala", false) return end
+	local sub = subidas[p]
+	subidas[p] = nil
+	if not sub or #sub.partes == 0 then re:FireClient(p, "aviso", "No llego el proyecto", false) return end
+	local ok, datos = pcall(function() return HttpService:JSONDecode(table.concat(sub.partes)) end)
+	if not ok or type(datos) ~= "table" or type(datos.raiz) ~= "table" then re:FireClient(p, "aviso", "El proyecto llego roto", false) return end
+	local s = {ctxs = {}, nombres = {}, modulos = {}, lanzados = {}, G = {}, antes = {}, luzAntes = {}, rsAntes = {}, servs = {},
+		gravedad = workspace.Gravity, datastore = DataStoreFalso()}
+	for _, h in ipairs(workspace:GetChildren()) do s.antes[h] = true end
+	for _, h in ipairs(Lighting:GetChildren()) do s.luzAntes[h] = true end
+	for _, h in ipairs(RS:GetChildren()) do s.rsAntes[h] = true end
+	s.game = nuevoGame(s)
+	partida = s
+	-- servicios del proyecto: los que ven los jugadores en ReplicatedStorage.StudioPlusPlay; los del servidor en ServerStorage
+	s.carpetaCli = Instance.new("Folder")
+	s.carpetaCli.Name = "StudioPlusPlay"
+	s.carpetaSrv = Instance.new("Folder")
+	s.carpetaSrv.Name = "StudioPlusPlayServidor"
+	local SOLO_SERVIDOR = {ServerScriptService = true, ServerStorage = true}
+	if type(datos.serv) == "table" then
+		for nombre, lista in pairs(datos.serv) do
+			if type(nombre) == "string" and type(lista) == "table" then
+				local f = Instance.new("Folder")
+				f.Name = nombre
+				for _, d in ipairs(lista) do deNodo(d, f) end
+				f.Parent = SOLO_SERVIDOR[nombre] and s.carpetaSrv or s.carpetaCli
+				s.servs[nombre] = f
+			end
+		end
+	end
+	s.carpetaSrv.Parent = SS
+	s.carpetaCli.Parent = RS
+	-- iluminacion del proyecto
+	if type(datos.luz) == "table" then
+		for _, k in ipairs(LUZ_PROPS) do
+			local v = datos.luz[k]
+			if v ~= nil then pcall(function() if type(v) == "table" then Lighting[k] = deCol(v) else Lighting[k] = v end end) end
+		end
+	end
+	if type(datos.luzH) == "table" then
+		for _, d in ipairs(datos.luzH) do deNodo(d, Lighting) end
+	end
+	-- el mundo: lo del proyecto va directo a Workspace (asi workspace.Parte funciona)
+	local mundo = {}
+	for _, d in ipairs(datos.raiz) do
+		local o = deNodo(d, workspace)
+		if o then mundo[#mundo + 1] = o end
+	end
+	salida("Play de la sala (lo empezo " .. p.DisplayName .. "): los Script corren en el servidor", "sistema")
+	for _, o in ipairs(mundo) do lanzarEn(s, o) end
+	if s.servs.ServerScriptService then lanzarEn(s, s.servs.ServerScriptService) end
+	task.wait(0.3) -- que lo armado llegue a las pantallas antes del aviso
+	if partida ~= s then return end
+	re:FireAllClients("empezar", s.carpetaCli, modo, p.DisplayName)
+end
+
+re.OnServerEvent:Connect(function(p, tipo, a)
+	if tipo == "subir" then
+		if type(a) ~= "string" then return end
+		local sub = subidas[p]
+		if a == "" or not sub then
+			sub = {partes = {}, total = 0}
+			subidas[p] = sub
+		end
+		if a ~= "" then
+			sub.total = sub.total + #a
+			if sub.total > MAX_TEXTO then subidas[p] = nil return end
+			table.insert(sub.partes, a)
+		end
+	elseif tipo == "empezar" then
+		local ok, e = pcall(empezar, p, a)
+		if not ok then
+			re:FireClient(p, "aviso", "No se pudo empezar el Play de la sala: " .. tostring(e), false)
+			pcall(parar, nil)
+		end
+	elseif tipo == "parar" then
+		parar(p)
+	end
+end)
+Players.PlayerRemoving:Connect(function(p)
+	subidas[p] = nil
+	if partida and #Players:GetPlayers() <= 1 then parar(nil) end
+end)
+]=========]
+
+local raiz
+for _, x in ipairs(getnilinstances()) do if x.Name == "StudioPlusServicios" then raiz = x break end end
+if not raiz then return "no encontre StudioPlusServicios" end
+local sss = raiz:FindFirstChild("ServerScriptService")
+if not sss then return "no encontre ServerScriptService" end
+if sss:FindFirstChild("StudioPlusSalasPlay") then return "ya existe StudioPlusSalasPlay" end
+local function buscar(nombre)
+	for _, d in ipairs(raiz:GetDescendants()) do if d.Name == nombre and d:GetAttribute("SP_Codigo") ~= nil then return d end end
+end
+local plan = {}
+for i, e in ipairs(E) do
+	local sc = buscar(e[1])
+	if not sc then return "no encontre " .. e[1] end
+	local cod = plan[sc] or sc:GetAttribute("SP_Codigo")
+	local a, b = cod:find(e[2], 1, true)
+	if not a or cod:find(e[2], b + 1, true) then return "cambio " .. i .. " no coincide en " .. e[1] end
+	plan[sc] = cod:sub(1, a - 1) .. e[3] .. cod:sub(b + 1)
+end
+local res = {}
+for sc, c in pairs(plan) do res[#res + 1] = sc.Name .. " " .. #sc:GetAttribute("SP_Codigo") .. "->" .. #c sc:SetAttribute("SP_Codigo", c) end
+local s = Instance.new("Script")
+s.Name = "StudioPlusSalasPlay"
+s:SetAttribute("SP_Codigo", SERVIDOR)
+s.Parent = sss
+res[#res + 1] = "StudioPlusSalasPlay creado " .. #SERVIDOR
+return table.concat(res, " | ")
